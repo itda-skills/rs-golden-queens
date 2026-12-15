@@ -11,6 +11,9 @@ export const contentType = "image/png";
 export const dynamic = "force-static";
 export const revalidate = 86400;
 
+const OG_CACHE_CONTROL =
+  "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800";
+
 const UP = "#e11d48";
 const DOWN = "#2563eb";
 const FLAT = "#737373";
@@ -69,6 +72,9 @@ export default async function Image({
         </div>
       </div>
     ),
-    size,
+    // ImageResponse 기본값(max-age=0, must-revalidate)이면 Vercel CDN 이 매 요청을
+    // STALE 로 보고 뒤에서 다시 렌더한다. 발행된 날짜의 이미지는 바뀌지 않으므로
+    // CDN 에 하루 캐시한다.
+    { ...size, headers: { "cache-control": OG_CACHE_CONTROL } },
   );
 }
