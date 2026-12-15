@@ -6,6 +6,11 @@ export const alt = "주간 리포트";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
+// 이미지 렌더(ImageResponse)는 CPU 가 크다. 동적 렌더로 두면 링크 미리보기 요청마다
+// 다시 그리므로(Cache-Control max-age=0) ISR 로 캐시해 Vercel Hobby CPU 한도를 아낀다.
+export const dynamic = "force-static";
+export const revalidate = 86400;
+
 const UP = "#e11d48";
 const DOWN = "#2563eb";
 

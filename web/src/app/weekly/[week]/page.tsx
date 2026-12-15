@@ -9,7 +9,7 @@ import { CARD_INFO } from "@/lib/card-info";
 import { arrow, colorClass, signedPct } from "@/lib/format";
 import { getIndex, getWeeklySnapshot } from "@/lib/data";
 
-export const revalidate = 600;
+export const revalidate = 86400;
 
 export async function generateStaticParams() {
   const index = await getIndex();

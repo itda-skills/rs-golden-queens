@@ -9,7 +9,7 @@ import {
 } from "@/lib/data";
 import type { CalendarOverviews } from "@/lib/types";
 
-export const revalidate = 600;
+export const revalidate = 86400;
 export const metadata = { title: "발행 캘린더" };
 
 async function buildOverviews(

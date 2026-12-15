@@ -6,7 +6,7 @@ import { getIndex } from "@/lib/data";
 const SITE =
   process.env.NEXT_PUBLIC_SITE_URL ?? "https://rs-golden-queens.vercel.app";
 
-export const revalidate = 600;
+export const revalidate = 86400;
 
 interface Item {
   title: string;

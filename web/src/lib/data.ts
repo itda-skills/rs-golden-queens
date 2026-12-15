@@ -19,13 +19,23 @@ const DATA_BASE_URL = process.env.NEXT_PUBLIC_DATA_BASE_URL?.replace(/\/$/, "");
 const RAW_BASE =
   DATA_BASE_URL ?? `https://raw.githubusercontent.com/${DATA_REPO}/${DATA_BRANCH}`;
 
-// ISR: 발행은 거래일 마감 후 1회. 10분마다 재검증하면 충분.
-const REVALIDATE_SECONDS = 600;
+// ISR: 새 데이터는 발행 직후 /api/revalidate(on-demand)로 반영된다. 시간 기반
+// 재검증은 그 호출이 실패했을 때의 안전망이라 하루 1회면 충분하다. 짧게 잡으면
+// 재생성마다 Vercel Hobby 의 ISR Writes·Active CPU 한도를 소모한다.
+const REVALIDATE_SECONDS = 86400;
 
-async function fetchJson<T>(path: string): Promise<T | null> {
+// 날짜·주차별 스냅샷은 한 번 발행되면 바뀌지 않으므로 시간 기반 재검증을 하지 않는다
+// (revalidate: false). 재발행은 /api/revalidate 의 revalidatePath 가 해당 경로의
+// 암묵 태그로 무효화한다. 200 이 아닌 응답(미발행 404)은 캐시되지 않는다.
+async function fetchJson<T>(
+  path: string,
+  { immutable = false }: { immutable?: boolean } = {},
+): Promise<T | null> {
   const url = `${RAW_BASE}/${path}`;
   try {
-    const res = await fetch(url, { next: { revalidate: REVALIDATE_SECONDS } });
+    const res = await fetch(url, {
+      next: { revalidate: immutable ? false : REVALIDATE_SECONDS },
+    });
     if (!res.ok) return null;
     return (await res.json()) as T;
   } catch {
@@ -42,15 +52,17 @@ export function getLatest(): Promise<LatestFile | null> {
 }
 
 export function getKrSnapshot(date: string): Promise<KrSnapshot | null> {
-  return fetchJson<KrSnapshot>(`snapshots/kr/${date}.json`);
+  return fetchJson<KrSnapshot>(`snapshots/kr/${date}.json`, { immutable: true });
 }
 
 export function getUsSnapshot(date: string): Promise<UsSnapshot | null> {
-  return fetchJson<UsSnapshot>(`snapshots/us/${date}.json`);
+  return fetchJson<UsSnapshot>(`snapshots/us/${date}.json`, { immutable: true });
 }
 
 export function getWeeklySnapshot(week: string): Promise<WeeklySnapshot | null> {
-  return fetchJson<WeeklySnapshot>(`snapshots/weekly/${week}.json`);
+  return fetchJson<WeeklySnapshot>(`snapshots/weekly/${week}.json`, {
+    immutable: true,
+  });
 }
 
 export function getSnapshotByPath(path: string): Promise<Snapshot | null> {
@@ -61,4 +73,4 @@ export function getCalendar(): Promise<CalendarSnapshot | null> {
   return fetchJson<CalendarSnapshot>("snapshots/calendar.json");
 }
 
-export { REVALIDATE_SECONDS };
+export { RAW_BASE, REVALIDATE_SECONDS };
