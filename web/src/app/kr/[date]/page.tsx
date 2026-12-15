@@ -25,7 +25,7 @@ import { CARD_INFO } from "@/lib/card-info";
 import { getIndex, getKrSnapshot } from "@/lib/data";
 import { longDate, shortDateWeekday } from "@/lib/format";
 
-export const revalidate = 600;
+export const revalidate = 86400;
 
 export async function generateStaticParams() {
   const index = await getIndex();

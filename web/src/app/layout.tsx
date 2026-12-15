@@ -29,7 +29,7 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  // 사이드바 날짜 목록 — 발행 index 를 server 에서 fetch(ISR 600s)해 client 사이드바에
+  // 사이드바 날짜 목록 — 발행 index 를 server 에서 fetch(ISR 1일 + 발행 시 on-demand)해 client 사이드바에
   // 넘긴다. SSG 페이지(/kr/[date] 등)는 그대로 정적 생성되고, 사이드바만 client island.
   const index = await getIndex();
   // 주간은 키(2026-W22)만으론 직관적이지 않아 '수집된 기준일'을 함께 넘긴다(최근 3개만).

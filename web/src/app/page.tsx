@@ -12,7 +12,7 @@ import {
 } from "@/lib/data";
 import { shortDate, shortDateWeekday } from "@/lib/format";
 
-export const revalidate = 600;
+export const revalidate = 86400;
 
 const moreLink =
   "mt-3 inline-block text-xs text-blue-600 dark:text-blue-400 hover:underline";

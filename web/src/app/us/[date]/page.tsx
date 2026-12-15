@@ -35,7 +35,7 @@ function usSectorBars(p: UsPayload) {
     .sort((a, b) => (b.value ?? 0) - (a.value ?? 0));
 }
 
-export const revalidate = 600;
+export const revalidate = 86400;
 
 export async function generateStaticParams() {
   const index = await getIndex();
