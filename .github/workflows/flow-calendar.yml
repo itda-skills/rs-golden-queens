@@ -8,7 +8,8 @@ on:
 jobs:
   publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    # 본 발행(최대 5분) + raw CDN 대기 후 재갱신(약 6분)
+    timeout-minutes: 12
     env:
       DATA_REPO_DEPLOY_KEY: ${{ secrets.DATA_REPO_DEPLOY_KEY }}
     steps:
@@ -32,10 +33,28 @@ jobs:
       - name: Publish trading-day calendar
         env:
           MARKET_FLOW_PUBLISH: ${{ env.DATA_REPO_DEPLOY_KEY != '' && '1' || '' }}
+          MARKET_FLOW_REVALIDATE_URL: https://rs-golden-queens.vercel.app/api/revalidate
+          MARKET_FLOW_REVALIDATE_SECRET: ${{ secrets.MARKET_FLOW_REVALIDATE_SECRET }}
           TZ: Asia/Seoul
         # pipefail(shell: bash) 로 main.py 의 종료 코드를 유지하며 실패 알림용 로그를 남긴다.
         shell: bash
         run: python main.py publish-calendar 2>&1 | tee "$RUNNER_TEMP/flow.log"
+
+      # raw.githubusercontent.com 은 5분(max-age=300) 캐시라, 발행 직후 revalidate 로
+      # 재생성된 홈·사이드바가 직전 index 를 읽었을 수 있다. 웹의 시간 기반 재검증이
+      # 하루라(Vercel Hobby 한도 절약) CDN 캐시가 지난 뒤 한 번 더 갱신한다.
+      # 실패해도 발행·알림에는 영향이 없으므로 실패 알림 대상에서 뺀다.
+      - name: Re-revalidate web after raw CDN TTL
+        if: ${{ success() && env.DATA_REPO_DEPLOY_KEY != '' }}
+        continue-on-error: true
+        timeout-minutes: 8
+        env:
+          MARKET_FLOW_REVALIDATE_URL: https://rs-golden-queens.vercel.app/api/revalidate
+          MARKET_FLOW_REVALIDATE_SECRET: ${{ secrets.MARKET_FLOW_REVALIDATE_SECRET }}
+        run: |
+          sleep 330
+          jq -n --arg s "$MARKET_FLOW_REVALIDATE_SECRET" '{secret: $s}' \
+            | curl -fsS -X POST -H 'content-type: application/json' --data @- "$MARKET_FLOW_REVALIDATE_URL"
 
       # 위 단계 어디서든 실패·타임아웃하면 운영자(테스트) 채널로 알린다.
       # 구독자 채널에는 보내지 않는다. 원인은 tee 로그의 [FAIL] 줄에서 뽑는다.

@@ -105,8 +105,12 @@ export function Sidebar({
                   const active = pathname === href;
                   return (
                     <li key={date}>
+                      {/* 사이드바는 날짜 링크가 많아 화면에 보이는 것만으로 여러 페이지를
+                          미리 불러온다. 방문 1회가 여러 페이지 요청(ISR 재생성 계기)으로
+                          번지지 않게 prefetch 를 끈다(Vercel Hobby 한도 절약). */}
                       <Link
                         href={href}
+                        prefetch={false}
                         scroll={false}
                         onClick={() => setOpen(false)}
                         aria-current={active ? "page" : undefined}
@@ -125,6 +129,7 @@ export function Sidebar({
                   <li>
                     <Link
                       href="/calendar"
+                      prefetch={false}
                       onClick={() => setOpen(false)}
                       className="block rounded px-2 py-1 text-xs text-neutral-400 hover:bg-neutral-100 hover:text-neutral-600 dark:hover:bg-neutral-800/60"
                     >

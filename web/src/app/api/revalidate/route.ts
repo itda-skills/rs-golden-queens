@@ -13,7 +13,7 @@ import type { IndexFile } from "@/lib/types";
 
 interface Body {
   secret?: string;
-  market?: "kr" | "us" | "weekly";
+  market?: "kr" | "us" | "weekly" | "calendar"; // calendar 는 /calendar 만 갱신
   id?: string; // date(kr/us) 또는 week(weekly)
   date?: string;
 }
@@ -64,9 +64,11 @@ export async function POST(request: Request) {
     // index 를 못 읽어도 홈·캘린더·지정 경로 갱신은 진행한다.
   }
 
-  // 개별 상세 경로
+  // 개별 상세 경로 (캘린더 발행은 market "calendar" 로 오며 상세 경로가 없다)
   const id = body.id ?? body.date;
-  if (body.market && id) {
+  const detailMarket =
+    body.market === "kr" || body.market === "us" || body.market === "weekly";
+  if (detailMarket && id) {
     mark(`/${body.market}/${id}`);
   }
 
