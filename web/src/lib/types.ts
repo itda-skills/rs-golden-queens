@@ -223,6 +223,34 @@ export interface CalendarOverviewFile {
   weekly: Record<string, string>; // 주간 리포트 기준일 → ISO week
 }
 
+// ── kr_trend.json — 투자자별 누적 순매수 장기 추이 (발행 측이 누적·합계까지 계산) ──
+export type TrendInvestor = "foreign" | "institutional" | "personal";
+
+export interface KrTrendPeriod {
+  start: string; // 기간 첫 거래일 (ISO)
+  days: number; // 거래일 수 — cum 은 dates 의 마지막 days 개와 순서가 같다
+  cum: Record<TrendInvestor, number[]>; // 기간 첫 거래일부터의 누적 순매수(억원)
+  totals: Record<TrendInvestor, number>;
+  index_pct: number | null; // 기간 직전 거래일 종가 대비 지수 등락률(%)
+}
+
+export interface KrTrendMarket {
+  label: string;
+  as_of: string;
+  dates: string[]; // 오래된 순 (ISO)
+  close: (number | null)[]; // 지수 종가, dates 와 같은 순서
+  periods: Record<string, KrTrendPeriod>;
+}
+
+export interface KrTrendFile {
+  schema_version: number;
+  generated_at: string;
+  unit: string;
+  period_labels: Record<string, string>;
+  markets: Record<string, KrTrendMarket>;
+  sources: { label: string; url: string }[];
+}
+
 // ── index / latest ──
 export interface IndexFile {
   schema_version: number;

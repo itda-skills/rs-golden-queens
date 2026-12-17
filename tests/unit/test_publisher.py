@@ -730,3 +730,59 @@ class TestValidateSnapshot:
         assert P.to_json(snap) == P.to_json(snap)
         # 키 정렬 확인
         assert P.to_json(snap).index('"date"') < P.to_json(snap).index('"market"')
+
+
+# ──────────────────────────────────────────────
+#  build_kr_trend (투자자별 장기 추이)
+# ──────────────────────────────────────────────
+
+
+class TestMonthsBefore:
+    def test_same_day_and_year_wrap(self):
+        assert P.months_before("20261217", 1) == "20261117"
+        assert P.months_before("20260115", 3) == "20251015"
+
+    def test_clamps_to_month_end(self):
+        assert P.months_before("20260331", 1) == "20260228"
+
+
+def _flow_rows(dates, foreign):
+    return [
+        {"date": d, "foreign": f, "institutional": 1, "personal": -f - 1}
+        for d, f in zip(dates, foreign)
+    ]
+
+
+class TestBuildKrTrend:
+    _NOW = datetime(2026, 12, 17, 18, 10, tzinfo=ZoneInfo("Asia/Seoul"))
+    _DATES = ["20261116", "20261117", "20261118", "20261216", "20261217"]
+
+    def test_period_cumulative_totals_and_index_pct(self):
+        rows = _flow_rows(self._DATES, [5, 7, 10, -30, 4])
+        closes = {"20261117": 5000.0, "20261217": 5100.0}
+        out = P.build_kr_trend({"KOSPI": rows}, {"KOSPI": closes}, self._NOW)
+        m = out["markets"]["kospi"]
+        # 1개월 = 기준일 한 달 전(11/17) '이후' 거래일
+        p = m["periods"]["1m"]
+        assert p["start"] == "2026-11-18" and p["days"] == 3
+        assert p["cum"]["foreign"] == [10, -20, -16]
+        assert p["totals"] == {"foreign": -16, "institutional": 3, "personal": 13}
+        # 지수 등락률 기준은 기간 직전 거래일(11/17) 종가
+        assert p["index_pct"] == 2.0
+        assert m["as_of"] == "2026-12-17"
+        assert m["dates"] == ["2026-11-18", "2026-12-16", "2026-12-17"]
+        assert m["close"] == [None, None, 5100.0]
+        assert "kosdaq" not in out["markets"]
+        assert out["period_labels"]["1y"] == "1년"
+
+    def test_period_dropped_when_history_too_short(self):
+        rows = _flow_rows(self._DATES, [1, 1, 1, 1, 1])
+        out = P.build_kr_trend({"KOSPI": rows}, {}, self._NOW)
+        periods = out["markets"]["kospi"]["periods"]
+        assert list(periods) == ["1m"]  # 3개월 이상은 이력이 시작까지 닿지 않는다
+        assert periods["1m"]["index_pct"] is None
+
+    def test_none_when_no_market_has_data(self):
+        assert P.build_kr_trend({"KOSPI": []}, {}, self._NOW) is None
+        short = _flow_rows(["20261217"], [1])
+        assert P.build_kr_trend({"KOSPI": short}, {}, self._NOW) is None

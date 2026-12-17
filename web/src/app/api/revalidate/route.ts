@@ -46,6 +46,7 @@ export async function POST(request: Request) {
   mark("/");
   mark("/calendar");
   mark("/rss.xml");
+  mark("/trend");
 
   // 시장별 최신 2개 상세 페이지도 갱신한다: 새 글의 '이전' 링크와 직전 글의 '다음'
   // 링크·사이드바가 바뀌기 때문. 페이지 재검증 주기가 하루라 여기서 챙기지 않으면

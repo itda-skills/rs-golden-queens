@@ -103,11 +103,22 @@ def fetch_kospi_daily(bizdate):
     행만 골라 과거일 재발송과 daily_kr 의 기준일 경고(E7)가 옛 동작대로 유지되게 한다.
     """
     out = []
-    for page in range(_TREND_MAX_PAGES):
+    for item in _iter_trend_items("KOSPI", bizdate, _TREND_MAX_PAGES):
+        out.append(_trend_row(item))
+        if len(out) >= _TREND_ROWS:
+            return out
+    if not out:
+        print(f"⚠️  코스피 일별 0행 — bizdate={bizdate} 이하 행 없음", file=sys.stderr)
+    return out
+
+
+def _iter_trend_items(market, bizdate, max_pages):
+    """추이 API 항목을 최신순으로, 기준일 이하만 낸다(페이지를 필요한 만큼만 요청)."""
+    for page in range(max_pages):
         query = urllib.parse.urlencode(
             {
                 "tradeType": "KRX",
-                "marketType": "KOSPI",
+                "marketType": market,
                 "bizdate": bizdate,
                 # startIdx 는 행 위치가 아니라 0 부터 세는 페이지 번호다. 행 위치
                 # (page * pageSize)를 넘기면 2번째 요청부터 수천 거래일을 건너뛴다.
@@ -119,13 +130,52 @@ def fetch_kospi_daily(bizdate):
         content = data.get("content") or []
         for item in content:
             if str(item.get("bizdate", "")) <= str(bizdate):
-                out.append(_trend_row(item))
-                if len(out) >= _TREND_ROWS:
-                    return out
+                yield item
         if not content or data.get("last") in (True, "true"):
+            return
+
+
+_HISTORY_MAX_PAGES = 8  # 400거래일 — 1년(약 250거래일) + 여유
+_INDEX_CHART_URL = "https://api.stock.naver.com/chart/domestic/index/{market}/day"
+
+
+def fetch_flow_history(market, bizdate, since):
+    """투자자별 일별 순매수 장기 이력(억원) — since(YYYYMMDD) 이상, 오래된 순.
+
+    코스피·코스닥 공용. 행은 {date: YYYYMMDD, foreign, institutional, personal}.
+    """
+    assert market in ("KOSPI", "KOSDAQ")
+    out = []
+    for item in _iter_trend_items(market, bizdate, _HISTORY_MAX_PAGES):
+        d = str(item.get("bizdate", ""))
+        if d < str(since):
             break
-    if not out:
-        print(f"⚠️  코스피 일별 0행 — bizdate={bizdate} 이하 행 없음", file=sys.stderr)
+        row = _trend_row(item)
+        out.append(
+            {
+                "date": d,
+                "foreign": row["foreign"],
+                "institutional": row["institutional"],
+                "personal": row["personal"],
+            }
+        )
+    out.reverse()
+    return out
+
+
+def fetch_index_history(market, since, until):
+    """지수 일별 종가 — {YYYYMMDD: 종가}. since·until 은 YYYYMMDD."""
+    assert market in ("KOSPI", "KOSDAQ")
+    query = urllib.parse.urlencode(
+        {"startDateTime": f"{since}0000", "endDateTime": f"{until}2359"}
+    )
+    data = json.loads(_get(f"{_INDEX_CHART_URL.format(market=market)}?{query}"))
+    out = {}
+    for item in data if isinstance(data, list) else []:
+        try:
+            out[str(item["localDate"])] = float(item["closePrice"])
+        except (KeyError, TypeError, ValueError):
+            print(f"⚠️  지수 종가 파싱 실패: {item!r}", file=sys.stderr)
     return out
 
 

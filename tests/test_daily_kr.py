@@ -671,3 +671,62 @@ def test_foreign_inst_all_zero_guard():
     assert daily_kr._foreign_inst_all_zero(has_value) is False
     # 행 자체가 없으면 False — 그건 n_buy==0 가드의 몫
     assert daily_kr._foreign_inst_all_zero({"buy": [], "sell": []}) is False
+
+
+# ──────────────────────────────────────────────
+#  장기 추이(kr_trend.json) 부가 발행
+# ──────────────────────────────────────────────
+
+
+def _run_trading_day(monkeypatch, argv=None, publish="1", **trend_patches):
+    """정상 거래일 1회 실행 — maybe_publish 호출 인자를 돌려준다."""
+    monkeypatch.setenv("MARKET_FLOW_PUBLISH", publish)
+    side = {
+        "bizdate": "20260522",
+        "foreign": 100,
+        "institutional": 200,
+        "personal": -300,
+        "program_arb": 10,
+        "program_nonarb": 20,
+        "program_total": 30,
+    }
+    fake = {"bizdate": "20260522", "kospi": side, "kosdaq": side, "kospi_daily": []}
+    with (
+        patch("market_flow.daily_kr.send", return_value={"ok": True}),
+        patch("market_flow.daily_kr.fetch_today", return_value=fake),
+        patch("market_flow.daily_kr._collect_kis_sections"),
+        patch("kis.KISClient"),
+        patch("market_flow.daily_kr.maybe_publish") as mock_publish,
+        patch(
+            "market_flow.fetchers.naver_kr.fetch_flow_history", **trend_patches
+        ) as mock_flow,
+        patch("market_flow.fetchers.naver_kr.fetch_index_history", return_value={}),
+    ):
+        daily_kr.main(argv=argv, now=datetime(2026, 5, 22, 18, 10, tzinfo=KST))
+    return mock_publish.call_args.args, mock_flow
+
+
+def test_kr_trend_published_as_extra(monkeypatch):
+    rows = [
+        {"date": d, "foreign": 1, "institutional": 2, "personal": -3}
+        for d in ("20260421", "20260422", "20260522")
+    ]
+    (_, _, extras), mock_flow = _run_trading_day(monkeypatch, return_value=rows)
+    assert mock_flow.call_args.args == ("KOSDAQ", "20260522", "20250422")
+    trend = extras["snapshots/kr_trend.json"]
+    assert trend["markets"]["kospi"]["periods"]["1m"]["totals"]["foreign"] == 1
+
+
+def test_kr_trend_failure_does_not_block_publish(monkeypatch, capsys):
+    (snap, _, extras), _ = _run_trading_day(
+        monkeypatch, side_effect=RuntimeError("naver down")
+    )
+    assert extras == {} and snap["market"] == "kr"
+    assert "장기 추이 수집 실패" in capsys.readouterr().err
+
+
+def test_kr_trend_skipped_for_past_date_and_when_publish_off(monkeypatch):
+    (_, _, extras), mock_flow = _run_trading_day(monkeypatch, argv=["20260522"])
+    assert extras == {} and not mock_flow.called
+    (_, _, extras), mock_flow = _run_trading_day(monkeypatch, publish="")
+    assert extras == {} and not mock_flow.called

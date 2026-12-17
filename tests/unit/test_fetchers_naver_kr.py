@@ -253,6 +253,36 @@ class TestFetchKospiDaily:
 # ──────────────────────────────────────────────
 
 
+class TestFetchFlowHistory:
+    def test_oldest_first_three_investors_until_since(self):
+        newer = [_trend_item(d, **_BALANCED) for d in ("20261002", "20261001")]
+        older = [_trend_item(d, **_BALANCED) for d in ("20260930", "20260829")]
+        with _patch_pages(_page(newer, last=False), _page(older, last=False)) as m:
+            rows = naver_kr.fetch_flow_history("KOSDAQ", "20261001", "20260901")
+        assert rows == [
+            {"date": d, "foreign": -100, "institutional": 150, "personal": -300}
+            for d in ("20260930", "20261001")
+        ]  # 기준일 이후(10/02)와 since 이전(08/29)은 제외, since 를 지나면 요청 중단
+        assert m.call_count == 2
+        assert "marketType=KOSDAQ" in m.call_args.args[0].full_url
+
+
+class TestFetchIndexHistory:
+    def test_maps_date_to_close(self, capsys):
+        body = json.dumps(
+            [
+                {"localDate": "20261001", "closePrice": 5153.66},
+                {"localDate": "20261002", "closePrice": "bad"},
+            ]
+        )
+        with _patch_pages(body) as m:
+            out = naver_kr.fetch_index_history("KOSPI", "20260901", "20261002")
+        assert out == {"20261001": 5153.66}
+        assert "지수 종가 파싱 실패" in capsys.readouterr().err
+        url = m.call_args.args[0].full_url
+        assert "/index/KOSPI/day?" in url and "startDateTime=202609010000" in url
+
+
 class TestFetchToday:
     def test_combines_sources(self, monkeypatch):
         """fetch_today 는 모바일 코스피·코스닥 + 코스피 일별을 dict 로 묶는다."""

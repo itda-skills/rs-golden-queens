@@ -7,6 +7,7 @@ import type {
   CalendarSnapshot,
   IndexFile,
   KrSnapshot,
+  KrTrendFile,
   LatestFile,
   Snapshot,
   UsSnapshot,
@@ -77,6 +78,10 @@ export function getCalendar(): Promise<CalendarSnapshot | null> {
 
 export function getCalendarOverview(): Promise<CalendarOverviewFile | null> {
   return fetchJson<CalendarOverviewFile>("snapshots/calendar_overview.json");
+}
+
+export function getKrTrend(): Promise<KrTrendFile | null> {
+  return fetchJson<KrTrendFile>("snapshots/kr_trend.json");
 }
 
 export { RAW_BASE, REVALIDATE_SECONDS };

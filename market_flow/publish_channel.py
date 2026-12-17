@@ -94,8 +94,14 @@ def web_link_suffix_for_snapshot(snapshot: dict[str, Any]) -> str:
     return f"\n🔗 웹에서 보기: {web_detail_url(market, entry)}"
 
 
-def maybe_publish(snapshot: dict[str, Any], now: Optional[datetime] = None) -> bool:
+def maybe_publish(
+    snapshot: dict[str, Any],
+    now: Optional[datetime] = None,
+    extras: Optional[dict[str, dict[str, Any]]] = None,
+) -> bool:
     """발행이 활성화된 경우에만 스냅샷을 발행한다.
+
+    extras 는 같은 커밋에 함께 쓸 부가 파일({저장소 내 상대 경로: 내용})이다.
 
     발행 단계는 텔레그램 발송과 완전히 분리된다 — 어떤 예외도 호출 측으로
     전파하지 않고 ``[publish]`` 마커 로그만 남긴다(발송 성공을 막지 않음).
@@ -115,7 +121,7 @@ def maybe_publish(snapshot: dict[str, Any], now: Optional[datetime] = None) -> b
                 f"발행 보류 ({snapshot.get('market')}): {reason} — 깨진/빈 스냅샷 미발행"
             )
             return False
-        return publish_snapshot(snapshot, now)
+        return publish_snapshot(snapshot, now, extras)
     except Exception as e:  # noqa: BLE001 — 발송 흐름 보호: 어떤 경우에도 전파 금지
         _warn(
             f"발행 단계 예외 무시 ({snapshot.get('market')}): {type(e).__name__}: {e}"
@@ -294,9 +300,15 @@ class GitPublisher:
             text=True,
         )
 
-    def publish(self, snapshot: dict[str, Any], now: Optional[datetime] = None) -> bool:
+    def publish(
+        self,
+        snapshot: dict[str, Any],
+        now: Optional[datetime] = None,
+        extras: Optional[dict[str, dict[str, Any]]] = None,
+    ) -> bool:
         if now is None:
             now = datetime.now(_KST)
+        extras = extras or {}
         rel_path = P.snapshot_path(snapshot)
         entry = _entry_id(snapshot)
         label = f"{snapshot.get('market', 'calendar')} {entry}"
@@ -304,6 +316,8 @@ class GitPublisher:
         if _is_dry_run():
             _log(f"[DRY-RUN] {label} → {rel_path} (push 안 함)")
             _log(f"[DRY-RUN] 미리보기 {len(P.to_json(snapshot))} chars")
+            for path, data in extras.items():
+                _log(f"[DRY-RUN] 부가 파일 {path} ({len(P.to_json(data))} chars)")
             return True
 
         try:
@@ -324,6 +338,8 @@ class GitPublisher:
 
                 # 1) 스냅샷 파일
                 self._write_json(repo_dir / rel_path, snapshot)
+                for path, data in extras.items():
+                    self._write_json(repo_dir / path, P._json_safe(data))
 
                 # 2) index.json / latest.json 갱신
                 index = self._read_json(repo_dir / "snapshots/index.json", default={})
@@ -406,6 +422,10 @@ class GitPublisher:
             return default
 
 
-def publish_snapshot(snapshot: dict[str, Any], now: Optional[datetime] = None) -> bool:
+def publish_snapshot(
+    snapshot: dict[str, Any],
+    now: Optional[datetime] = None,
+    extras: Optional[dict[str, dict[str, Any]]] = None,
+) -> bool:
     """기본 GitPublisher 로 스냅샷 1건 발행. 호출 편의 함수."""
-    return GitPublisher().publish(snapshot, now)
+    return GitPublisher().publish(snapshot, now, extras)
