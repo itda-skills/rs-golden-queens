@@ -109,7 +109,9 @@ def fetch_kospi_daily(bizdate):
                 "tradeType": "KRX",
                 "marketType": "KOSPI",
                 "bizdate": bizdate,
-                "startIdx": page * _TREND_PAGE_SIZE,
+                # startIdx 는 행 위치가 아니라 0 부터 세는 페이지 번호다. 행 위치
+                # (page * pageSize)를 넘기면 2번째 요청부터 수천 거래일을 건너뛴다.
+                "startIdx": page,
                 "pageSize": _TREND_PAGE_SIZE,
             }
         )

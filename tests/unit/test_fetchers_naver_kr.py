@@ -221,6 +221,9 @@ class TestFetchKospiDaily:
             rows = naver_kr.fetch_kospi_daily("20260905")
         assert [r["date"] for r in rows] == ["26.09.01"]
         assert m.call_count == 2
+        # startIdx 는 페이지 번호(0, 1, …) — 행 위치(0, 50, …)가 아니다
+        urls = [c.args[0].full_url for c in m.call_args_list]
+        assert ["startIdx=0&" in urls[0], "startIdx=1&" in urls[1]] == [True, True]
 
     def test_requests_krx_kospi(self):
         with _patch_pages(_page([])) as m:
