@@ -58,6 +58,11 @@ jobs:
           MARKET_FLOW_REVALIDATE_URL: https://rs-golden-queens.vercel.app/api/revalidate
           MARKET_FLOW_REVALIDATE_SECRET: ${{ secrets.MARKET_FLOW_REVALIDATE_SECRET }}
         run: |
+          # 발행이 없었으면(주간 게이트 스킵·발행 실패 등) 갱신할 것도 없다.
+          if ! grep -qF '[publish] 발행 완료' "$RUNNER_TEMP/flow.log"; then
+            echo "발행 없음 — 재갱신 생략"
+            exit 0
+          fi
           sleep 330
           jq -n --arg s "$MARKET_FLOW_REVALIDATE_SECRET" '{secret: $s}' \
             | curl -fsS -X POST -H 'content-type: application/json' --data @- "$MARKET_FLOW_REVALIDATE_URL"

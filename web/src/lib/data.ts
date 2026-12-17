@@ -3,6 +3,7 @@
 // 채널 추상화: 현재는 GitHub raw content. 후속에 Blob/Supabase로 교체 시 이 파일만 수정.
 
 import type {
+  CalendarOverviewFile,
   CalendarSnapshot,
   IndexFile,
   KrSnapshot,
@@ -26,7 +27,8 @@ const REVALIDATE_SECONDS = 86400;
 
 // 날짜·주차별 스냅샷은 한 번 발행되면 바뀌지 않으므로 시간 기반 재검증을 하지 않는다
 // (revalidate: false). 재발행은 /api/revalidate 의 revalidatePath 가 해당 경로의
-// 암묵 태그로 무효화한다. 200 이 아닌 응답(미발행 404)은 캐시되지 않는다.
+// 암묵 태그로 무효화한다. 이때 그 경로가 읽는 스냅샷이 모두 다시 fetch 되므로, 자주
+// 갱신되는 페이지(/calendar 등)에서 스냅샷을 대량으로 읽지 않는다. 200 이 아닌 응답(미발행 404)은 캐시되지 않는다.
 async function fetchJson<T>(
   path: string,
   { immutable = false }: { immutable?: boolean } = {},
@@ -71,6 +73,10 @@ export function getSnapshotByPath(path: string): Promise<Snapshot | null> {
 
 export function getCalendar(): Promise<CalendarSnapshot | null> {
   return fetchJson<CalendarSnapshot>("snapshots/calendar.json");
+}
+
+export function getCalendarOverview(): Promise<CalendarOverviewFile | null> {
+  return fetchJson<CalendarOverviewFile>("snapshots/calendar_overview.json");
 }
 
 export { RAW_BASE, REVALIDATE_SECONDS };

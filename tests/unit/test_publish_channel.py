@@ -6,6 +6,7 @@ index/latest 갱신(순수 함수)과 GitPublisher의 DRY-RUN/실패 격리 동�
 
 from __future__ import annotations
 
+import json
 import subprocess
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -85,6 +86,83 @@ class TestUpdateLatest:
         out = C.update_latest({}, weekly_snap, _NOW)
         assert out["weekly"]["week"] == "2026-W22"
         assert out["weekly"]["path"] == "snapshots/weekly/2026-W22.json"
+
+
+# ──────────────────────────────────────────────
+#  calendar_overview.json
+# ──────────────────────────────────────────────
+
+
+class TestCalendarOverview:
+    def test_collects_markets_by_date(self, kr_snap, weekly_snap):
+        us = {
+            "market": "us",
+            "date": "2026-05-29",
+            "payload": {
+                "indices": {"^GSPC": {"pct": 0.5}},
+                "volatility": {"^VIX": {"close": 15.2}},
+            },
+        }
+        out = C.build_calendar_overview([kr_snap, us, weekly_snap], _NOW)
+        assert out["days"] == {
+            "2026-05-29": {
+                "kr": {"foreign": -17314, "institutional": None, "personal": None},
+                "us": {"sp500Pct": 0.5, "vix": 15.2},
+            }
+        }
+        assert out["weekly"] == {"2026-05-29": "2026-W22"}
+
+    def test_holiday_and_broken_snapshots_skipped(self):
+        snaps = [
+            {"market": "kr", "date": "2026-05-25", "payload": None},
+            {"market": "us", "date": "2026-05-25", "payload": {"indices": None}},
+            {},
+        ]
+        out = C.build_calendar_overview(snaps, _NOW)
+        assert out["days"] == {}
+        assert out["weekly"] == {}
+
+    def _fake_clone(self, monkeypatch, seen):
+        def fake_git(self, cwd, *args):
+            if args[0] == "clone":
+                old = cwd / "repo/snapshots/us/2026-05-28.json"
+                old.parent.mkdir(parents=True)
+                old.write_text(
+                    '{"market":"us","date":"2026-05-28",'
+                    '"payload":{"indices":{"^GSPC":{"pct":1.0}}}}'
+                )
+            if args[0] == "push":
+                root = cwd / "snapshots"
+                seen["files"] = {
+                    f.name: json.loads(f.read_text()) for f in root.rglob("*.json")
+                }
+            out = "M x" if args[0] == "status" else ""
+            return subprocess.CompletedProcess(args, 0, stdout=out, stderr="")
+
+        monkeypatch.delenv("MARKET_FLOW_DRY_RUN", raising=False)
+        monkeypatch.delenv("MARKET_FLOW_REVALIDATE_URL", raising=False)
+        monkeypatch.setattr(C.GitPublisher, "_git", fake_git)
+
+    def test_publish_rebuilds_from_all_snapshots(self, kr_snap, monkeypatch):
+        seen = {}
+        self._fake_clone(monkeypatch, seen)
+        assert C.GitPublisher().publish(kr_snap, _NOW) is True
+        days = seen["files"]["calendar_overview.json"]["days"]
+        assert set(days) == {"2026-05-28", "2026-05-29"}  # 기존 + 이번 발행분
+
+    def test_overview_failure_does_not_block_publish(
+        self, kr_snap, monkeypatch, capsys
+    ):
+        seen = {}
+        self._fake_clone(monkeypatch, seen)
+
+        def boom(*_):
+            raise ValueError("bad")
+
+        monkeypatch.setattr(C, "build_calendar_overview", boom)
+        assert C.GitPublisher().publish(kr_snap, _NOW) is True
+        assert "2026-05-29.json" in seen["files"]
+        assert "캘린더 요약 생성 실패" in capsys.readouterr().err
 
 
 # ──────────────────────────────────────────────
