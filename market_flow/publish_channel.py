@@ -25,7 +25,7 @@ import sys
 import tempfile
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Optional, Protocol
+from typing import Any, Iterable, Optional, Protocol
 from zoneinfo import ZoneInfo
 
 from market_flow import publisher as P
@@ -222,6 +222,52 @@ def update_latest(
 
 
 # ──────────────────────────────────────────────
+#  calendar_overview.json (웹 캘린더용 요약)
+# ──────────────────────────────────────────────
+
+_OVERVIEW_PATH = "snapshots/calendar_overview.json"
+
+
+def build_calendar_overview(
+    snapshots: Iterable[dict[str, Any]], now: datetime
+) -> dict[str, Any]:
+    """발행된 전체 스냅샷에서 웹 캘린더 팝오버용 요약을 만든다(순수 함수).
+
+    웹 ``/calendar`` 가 날짜별 스냅샷 수백 개를 재생성 때마다 읽지 않도록 한 파일에
+    모은다. 값은 스냅샷 원본을 그대로 옮기며 새로 계산하지 않는다.
+    """
+    days: dict[str, dict[str, Any]] = {}
+    weekly: dict[str, str] = {}
+    for snap in snapshots:
+        market, date = snap.get("market"), snap.get("date")
+        if not date:
+            continue
+        payload = snap.get("payload") or {}
+        if market == "kr":
+            kospi = payload.get("kospi")
+            if kospi:
+                days.setdefault(date, {})["kr"] = {
+                    k: kospi.get(k) for k in ("foreign", "institutional", "personal")
+                }
+        elif market == "us":
+            gspc = (payload.get("indices") or {}).get("^GSPC")
+            vix = (payload.get("volatility") or {}).get("^VIX") or {}
+            if gspc:
+                days.setdefault(date, {})["us"] = {
+                    "sp500Pct": gspc.get("pct"),
+                    "vix": vix.get("close"),
+                }
+        elif market == "weekly" and snap.get("week"):
+            weekly[date] = snap["week"]
+    return {
+        "schema_version": P.SCHEMA_VERSION,
+        "updated_at": now.isoformat(timespec="seconds"),
+        "days": days,
+        "weekly": weekly,
+    }
+
+
+# ──────────────────────────────────────────────
 #  Publisher 인터페이스
 # ──────────────────────────────────────────────
 
@@ -291,7 +337,10 @@ class GitPublisher:
                     update_latest(latest, snapshot, now),
                 )
 
-                # 3) commit + push (변경 없으면 skip)
+                # 3) 캘린더 요약 — 매번 전체를 다시 만들어 누락·재발행도 스스로 맞춘다
+                self._write_overview(repo_dir, now)
+
+                # 4) commit + push (변경 없으면 skip)
                 self._git(repo_dir, "add", "-A")
                 status = self._git(repo_dir, "status", "--porcelain").stdout.strip()
                 if not status:
@@ -323,6 +372,21 @@ class GitPublisher:
         except Exception as e:  # noqa: BLE001
             _warn(f"발행 실패 ({snapshot['market']} {entry}): {type(e).__name__}: {e}")
             return False
+
+    def _write_overview(self, repo_dir: Path, now: datetime) -> None:
+        """calendar_overview.json 재생성. 실패해도 본 스냅샷 발행은 계속한다."""
+        try:
+            files = [
+                f
+                for market in ("kr", "us", "weekly")
+                for f in sorted((repo_dir / "snapshots" / market).glob("*.json"))
+            ]
+            snaps = [self._read_json(f, default={}) for f in files]
+            self._write_json(
+                repo_dir / _OVERVIEW_PATH, build_calendar_overview(snaps, now)
+            )
+        except Exception as e:  # noqa: BLE001
+            _warn(f"캘린더 요약 생성 실패 (발행은 계속): {type(e).__name__}: {e}")
 
     @staticmethod
     def _write_json(path: Path, data: dict[str, Any]) -> None:

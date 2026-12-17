@@ -1,66 +1,17 @@
 import { Card, Container } from "@/components/Layout";
 import { CalendarGrid } from "@/components/CalendarGrid";
-import {
-  getCalendar,
-  getIndex,
-  getKrSnapshot,
-  getUsSnapshot,
-  getWeeklySnapshot,
-} from "@/lib/data";
-import type { CalendarOverviews } from "@/lib/types";
+import { getCalendar, getCalendarOverview, getIndex } from "@/lib/data";
 
 export const revalidate = 86400;
 export const metadata = { title: "발행 캘린더" };
 
-async function buildOverviews(
-  krDates: string[],
-  usDates: string[],
-): Promise<CalendarOverviews> {
-  const out: CalendarOverviews = {};
-  // 발행된 날짜만 (소수) — 병렬 fetch
-  const krSnaps = await Promise.all(krDates.map((d) => getKrSnapshot(d)));
-  krSnaps.forEach((s, i) => {
-    const k = s?.payload?.kospi;
-    if (k) {
-      out[krDates[i]] = {
-        ...(out[krDates[i]] ?? {}),
-        kr: {
-          foreign: k.foreign,
-          institutional: k.institutional,
-          personal: k.personal,
-        },
-      };
-    }
-  });
-  const usSnaps = await Promise.all(usDates.map((d) => getUsSnapshot(d)));
-  usSnaps.forEach((s, i) => {
-    const gspc = s?.payload?.indices?.["^GSPC"];
-    const vix = s?.payload?.volatility?.["^VIX"];
-    if (gspc) {
-      out[usDates[i]] = {
-        ...(out[usDates[i]] ?? {}),
-        us: { sp500Pct: gspc.pct, vix: vix?.close ?? null },
-      };
-    }
-  });
-  return out;
-}
-
-// 주간 리포트 기준일(snap.date) → ISO week 매핑. 그 날짜 셀 팝오버에 주간 링크를
-// 배치하기 위함. 발행된 주(소수)만 병렬 fetch. 원본 스냅샷의 기준일을 그대로 쓴다.
-async function buildWeeklyByDate(
-  weeks: string[],
-): Promise<Record<string, string>> {
-  const out: Record<string, string> = {};
-  const snaps = await Promise.all(weeks.map((w) => getWeeklySnapshot(w)));
-  snaps.forEach((s, i) => {
-    if (s?.date) out[s.date] = weeks[i];
-  });
-  return out;
-}
-
 export default async function CalendarPage() {
-  const [cal, index] = await Promise.all([getCalendar(), getIndex()]);
+  // 날짜별 요약은 발행 측이 한 파일로 모아 준다. 아직 없으면 요약 없이 표시한다.
+  const [cal, index, overview] = await Promise.all([
+    getCalendar(),
+    getIndex(),
+    getCalendarOverview(),
+  ]);
 
   if (!cal) {
     return (
@@ -77,11 +28,6 @@ export default async function CalendarPage() {
 
   const krPublished = index?.kr ?? [];
   const usPublished = index?.us ?? [];
-  const weeklyPublished = [...(index?.weekly ?? [])].sort().reverse();
-  const [overviews, weeklyByDate] = await Promise.all([
-    buildOverviews(krPublished, usPublished),
-    buildWeeklyByDate(weeklyPublished),
-  ]);
 
   // 발행 데이터가 있는 달만 표시 (없으면 캘린더 range 폴백).
   const publishedDates = [...krPublished, ...usPublished].sort();
@@ -119,8 +65,8 @@ export default async function CalendarPage() {
       <CalendarGrid
         krPublished={krPublished}
         usPublished={usPublished}
-        overviews={overviews}
-        weeklyByDate={weeklyByDate}
+        overviews={overview?.days ?? {}}
+        weeklyByDate={overview?.weekly ?? {}}
         start={rangeStart}
         end={rangeEnd}
       />

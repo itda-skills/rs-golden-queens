@@ -203,7 +203,7 @@ export interface CalendarSnapshot {
   us: string[];
 }
 
-// 캘린더 팝오버용 간략 overview (발행된 스냅샷에서 추출)
+// 캘린더 팝오버용 간략 overview (발행 측이 스냅샷에서 추출)
 export interface DayOverview {
   // 모바일 결측 시 null 가능(KrInvestorFlow 와 동일) — 소비처는 null-safe.
   kr?: {
@@ -214,6 +214,14 @@ export interface DayOverview {
   us?: { sp500Pct: number | null; vix: number | null };
 }
 export type CalendarOverviews = Record<string, DayOverview>;
+
+// snapshots/calendar_overview.json — 발행 측이 전체 스냅샷에서 모은 캘린더 요약
+export interface CalendarOverviewFile {
+  schema_version: number;
+  updated_at: string;
+  days: CalendarOverviews;
+  weekly: Record<string, string>; // 주간 리포트 기준일 → ISO week
+}
 
 // ── index / latest ──
 export interface IndexFile {
