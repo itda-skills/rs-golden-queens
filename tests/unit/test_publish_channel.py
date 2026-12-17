@@ -150,6 +150,15 @@ class TestCalendarOverview:
         days = seen["files"]["calendar_overview.json"]["days"]
         assert set(days) == {"2026-05-28", "2026-05-29"}  # 기존 + 이번 발행분
 
+    def test_extras_written_in_same_commit(self, kr_snap, monkeypatch):
+        seen = {}
+        self._fake_clone(monkeypatch, seen)
+        extras = {"snapshots/kr_trend.json": {"unit": "억원", "x": float("nan")}}
+        assert C.GitPublisher().publish(kr_snap, _NOW, extras) is True
+        # NaN 은 표준 JSON 이 아니라 None 으로 정규화된다
+        assert seen["files"]["kr_trend.json"] == {"unit": "억원", "x": None}
+        assert "2026-05-29.json" in seen["files"]
+
     def test_overview_failure_does_not_block_publish(
         self, kr_snap, monkeypatch, capsys
     ):
@@ -276,7 +285,7 @@ class TestPublishGate:
         monkeypatch.setenv("MARKET_FLOW_PUBLISH", "1")
         called = []
         monkeypatch.setattr(
-            C, "publish_snapshot", lambda s, n=None: called.append(s) or True
+            C, "publish_snapshot", lambda s, n=None, e=None: called.append(s) or True
         )
         assert C.maybe_publish(kr_snap) is True
         assert len(called) == 1

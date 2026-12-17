@@ -10,6 +10,7 @@ import { useDrawer } from "./DrawerContext";
 
 const NAV_LINKS = [
   { href: "/", label: "홈" },
+  { href: "/trend", label: "추이" },
   { href: "/calendar", label: "캘린더" },
   { href: "/guide", label: "가이드" },
 ];

@@ -30,6 +30,21 @@ export function signedAmount(v: number | null | undefined): string {
   return `${sign}${v.toLocaleString("ko-KR")}`;
 }
 
+// 큰 순매수 금액(억원)을 짧게: 1조 이상은 '조'(소수 1자리), 그 미만은 '억'
+export function signedEokShort(v: number | null | undefined): string {
+  if (v == null) return "–";
+  const sign = v > 0 ? "+" : v < 0 ? "-" : "";
+  const abs = Math.abs(v);
+  if (abs >= 10000) {
+    const jo = (abs / 10000).toLocaleString("ko-KR", {
+      minimumFractionDigits: 1,
+      maximumFractionDigits: 1,
+    });
+    return `${sign}${jo}조`;
+  }
+  return `${sign}${abs.toLocaleString("ko-KR")}억`;
+}
+
 // 등락률 %: 부호 + 소수 2자리
 export function signedPct(v: number | null | undefined): string {
   if (v == null) return "–";

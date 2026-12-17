@@ -24,3 +24,29 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+/* 추이 차트 색 — 계열(외국인·기관·개인)은 상승/하락의 빨강·파랑과 겹치지 않는 색.
+   밝은·어두운 화면 각각 색각 검증을 통과한 값이다. */
+.trend-viz {
+  --trend-foreign: #f47230;
+  --trend-institutional: #00b894;
+  --trend-personal: #6a4ce2;
+  --trend-index: #404040;
+  --trend-grid: #e5e5e5;
+  --trend-zero: #a3a3a3;
+  --trend-tick: #737373;
+  --trend-surface: #ffffff;
+}
+
+@media (prefers-color-scheme: dark) {
+  .trend-viz {
+    --trend-foreign: #e76624;
+    --trend-institutional: #00a888;
+    --trend-personal: #9887ef;
+    --trend-index: #d4d4d4;
+    --trend-grid: #262626;
+    --trend-zero: #525252;
+    --trend-tick: #a3a3a3;
+    --trend-surface: #0a0a0a;
+  }
+}

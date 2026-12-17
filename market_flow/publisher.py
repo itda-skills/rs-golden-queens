@@ -295,6 +295,114 @@ def build_calendar_snapshot(
     }
 
 
+KR_TREND_PATH = "snapshots/kr_trend.json"
+# 기간은 달력 기준(기준일에서 N개월 전 같은 날 이후). 웹은 이 정의를 재계산하지 않는다.
+_TREND_PERIODS = (
+    ("1m", "1개월", 1),
+    ("3m", "3개월", 3),
+    ("6m", "6개월", 6),
+    ("1y", "1년", 12),
+)
+_TREND_INVESTORS = ("foreign", "institutional", "personal")
+_TREND_MARKETS = (("kospi", "KOSPI", "코스피"), ("kosdaq", "KOSDAQ", "코스닥"))
+_TREND_SOURCES = [
+    {
+        "label": "네이버 투자자별 매매동향",
+        "url": "https://stock.naver.com/market/stock/kr/trend/trader",
+    },
+    {
+        "label": "네이버 지수",
+        "url": "https://m.stock.naver.com/domestic/index/KOSPI/total",
+    },
+]
+
+
+def months_before(yyyymmdd: str, months: int) -> str:
+    """YYYYMMDD 에서 N개월 전 같은 날(없으면 그 달 말일). 반환도 YYYYMMDD."""
+    import calendar as _cal
+
+    y, m, d = int(yyyymmdd[:4]), int(yyyymmdd[4:6]), int(yyyymmdd[6:8])
+    m -= months
+    while m <= 0:
+        m += 12
+        y -= 1
+    return f"{y:04d}{m:02d}{min(d, _cal.monthrange(y, m)[1]):02d}"
+
+
+def _trend_market(
+    label: str, rows: list[dict[str, Any]], closes: dict[str, float]
+) -> Optional[dict[str, Any]]:
+    """한 시장의 장기 추이 블록. rows 는 오래된 순 {date: YYYYMMDD, 3주체}."""
+    if not rows:
+        return None
+    as_of = rows[-1]["date"]
+    periods: dict[str, Any] = {}
+    for key, _label, months in _TREND_PERIODS:
+        start = months_before(as_of, months)
+        idx = next(i for i, r in enumerate(rows) if r["date"] > start)
+        # 이력이 기간 시작까지 닿지 않으면(직전 거래일 행이 없음) 그 기간은 내지 않는다.
+        if idx == 0:
+            continue
+        span = rows[idx:]
+        cum: dict[str, list[int]] = {}
+        for inv in _TREND_INVESTORS:
+            total, series = 0, []
+            for r in span:
+                total += r[inv]
+                series.append(total)
+            cum[inv] = series
+        base, last = closes.get(rows[idx - 1]["date"]), closes.get(as_of)
+        periods[key] = {
+            "start": _bizdate_to_iso(span[0]["date"]),
+            "days": len(span),
+            "cum": cum,
+            "totals": {inv: cum[inv][-1] for inv in _TREND_INVESTORS},
+            "index_pct": round((last / base - 1) * 100, 2) if base and last else None,
+        }
+    if not periods:
+        return None
+    longest = max(p["days"] for p in periods.values())
+    tail = rows[-longest:]
+    return {
+        "label": label,
+        "as_of": _bizdate_to_iso(as_of),
+        "dates": [_bizdate_to_iso(r["date"]) for r in tail],
+        "close": [closes.get(r["date"]) for r in tail],
+        "periods": periods,
+    }
+
+
+def build_kr_trend(
+    flows: dict[str, list[dict[str, Any]]],
+    closes: dict[str, dict[str, float]],
+    now: datetime,
+) -> Optional[dict[str, Any]]:
+    """투자자별 누적 순매수 장기 추이(1개월~1년) 파일. 순수 함수.
+
+    Args:
+        flows: {"KOSPI": rows, "KOSDAQ": rows} — ``naver_kr.fetch_flow_history`` 반환.
+        closes: {"KOSPI": {YYYYMMDD: 종가}, …} — ``naver_kr.fetch_index_history`` 반환.
+
+    누적(cum)·기간 합계·지수 등락률은 여기서 계산해 담는다. 각 기간의 cum 은 그 시장
+    dates 의 마지막 ``days`` 개와 순서가 같다. 낼 시장이 하나도 없으면 None.
+    """
+    markets = {}
+    for key, src, label in _TREND_MARKETS:
+        block = _trend_market(label, flows.get(src) or [], closes.get(src) or {})
+        if block:
+            markets[key] = block
+    if not markets:
+        return None
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "generated_at": now.isoformat(timespec="seconds"),
+        "unit": "억원",
+        "period_labels": {key: label for key, label, _ in _TREND_PERIODS},
+        "markets": markets,
+        "sources": _TREND_SOURCES,
+    }
+
+
 _ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 

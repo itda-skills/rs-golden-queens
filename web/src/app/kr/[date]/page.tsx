@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
   Card,
@@ -227,7 +228,17 @@ export default async function KrDetail({
                 코스닥은 조건부라 별도 칼럼으로 둬 부재 시 placeholder 단위 치환. */}
             <CardGroup
               title="일별 추이 — 코스피·코스닥"
-              subtitle="최근 거래일 (억원)"
+              subtitle={
+                <>
+                  최근 거래일 (억원) ·{" "}
+                  <Link
+                    href="/trend"
+                    className="text-blue-600 hover:underline dark:text-blue-400"
+                  >
+                    1개월~1년 누적 추이 보기 →
+                  </Link>
+                </>
+              }
             >
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
                 <div className="flex flex-col gap-4">

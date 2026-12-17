@@ -23,8 +23,18 @@ from zoneinfo import ZoneInfo
 from market_flow.calendar_utils import format_holiday_message, is_kr_trading_day
 from market_flow.fetchers.naver_kr import fetch_today
 from market_flow.formatter import format_kr_daily, kr_weekday
-from market_flow.publish_channel import maybe_publish, web_link_suffix_for_snapshot
-from market_flow.publisher import build_holiday_snapshot, build_kr_snapshot
+from market_flow.publish_channel import (
+    is_publish_enabled,
+    maybe_publish,
+    web_link_suffix_for_snapshot,
+)
+from market_flow.publisher import (
+    KR_TREND_PATH,
+    build_holiday_snapshot,
+    build_kr_snapshot,
+    build_kr_trend,
+    months_before,
+)
 from market_flow.telegram_push import send
 
 _KST = ZoneInfo("Asia/Seoul")
@@ -245,6 +255,26 @@ def _collect_kis_sections(client, data: dict, warnings: list[str]) -> None:
     print(f"⏱️  KIS 섹션 소요 {time.monotonic() - _t0:.1f}s / 예산 {_KIS_BUDGET_SEC}s")
 
 
+def _collect_kr_trend(bizdate: str, now: datetime) -> Optional[dict]:
+    """투자자별 장기 추이(1개월~1년) 수집. 실패하면 None(이전 파일 유지)."""
+    from market_flow.fetchers.naver_kr import fetch_flow_history, fetch_index_history
+
+    try:
+        # 1년 + 여유(기간 직전 거래일 종가가 지수 등락률의 기준이라 며칠 더 받는다)
+        since = months_before(bizdate, 13)
+        flows = {m: fetch_flow_history(m, bizdate, since) for m in ("KOSPI", "KOSDAQ")}
+        closes = {
+            m: fetch_index_history(m, since, bizdate) for m in ("KOSPI", "KOSDAQ")
+        }
+        trend = build_kr_trend(flows, closes, now)
+        rows = {m: len(v) for m, v in flows.items()}
+        print(f"📈 장기 추이 수집 — rows={rows} 발행={'예' if trend else '아니오'}")
+        return trend
+    except Exception as e:  # noqa: BLE001 — 발행 보호: 추이 실패가 본 발행을 막지 않음
+        print(f"⚠️  장기 추이 수집 실패 (이전 파일 유지): {e}", file=sys.stderr)
+        return None
+
+
 def main(argv: Optional[list[str]] = None, now: Optional[datetime] = None) -> None:
     if argv is None:
         argv = []
@@ -335,7 +365,14 @@ def main(argv: Optional[list[str]] = None, now: Optional[datetime] = None) -> No
     print(f"✅ 한국장 푸시: msg_id={msg_id}, bizdate={bizdate}{suffix}")
 
     # 발행 단계 (발송과 완전 분리 — 실패해도 위 발송에 영향 없음)
-    maybe_publish(snapshot, now)
+    # 장기 추이는 발송 뒤에 모은다 — 느리거나 실패해도 텔레그램에 영향이 없다.
+    # 과거일 재발송(argv)은 오늘 기준 이력과 기준일이 어긋나므로 건드리지 않는다.
+    extras = {}
+    if not argv and is_publish_enabled():
+        trend = _collect_kr_trend(bizdate, now)
+        if trend:
+            extras[KR_TREND_PATH] = trend
+    maybe_publish(snapshot, now, extras)
 
 
 if __name__ == "__main__":
