@@ -23,5 +23,9 @@ jobs:
         env:
           TEST_GOLDENQUEENS_BOT_TOKEN: ${{ secrets.TEST_GOLDENQUEENS_BOT_TOKEN }}
           TEST_GOLDENQUEENS_CHAT_ID:   ${{ secrets.TEST_GOLDENQUEENS_CHAT_ID }}
+          # 코스닥 주간 수급은 KIS 에서 받는다(값은 저장소 Secrets, 코드에 두지 않는다)
+          KIS_APP_KEY:            ${{ secrets.KIS_APP_KEY }}
+          KIS_APP_SECRET:         ${{ secrets.KIS_APP_SECRET }}
+          KIS_ACCOUNT:            ${{ secrets.KIS_ACCOUNT }}
           TZ: Asia/Seoul
         run: python main.py weekly --test
